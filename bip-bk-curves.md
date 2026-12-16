@@ -142,14 +142,14 @@ On top of that they are at least as strong as secp256k1 on every SafeCurves-styl
 
 ### Performance
 
-Validation cost is dominated by variable-base scalar multiplication. The relative costs below are **estimates** for libsecp256k1-grade implementations, made before any implementation existed. Measurements of libbkcurves are in bip-bk-tapscript (Validation weight): bk383 2.2–2.8× with portable C, and bk511 3.2–3.9× with assembly, at or below the estimate below, and 4.4–5.1× with portable C.
+Validation cost is dominated by variable-base scalar multiplication. Measurements of [libbkcurves](https://github.com/rbitcoin-org/libbkcurves) (portable C for both curves, no assembly) are in bip-bk-tapscript (Validation weight): bk383 measures 2.06–2.39× secp256k1, and bk511 measures 3.47–3.83× with 64-bit GCC and Apple Clang (4.06–4.09× on Arm Neoverse-N2 with Clang 18). The table below compares measured ratios (where available) and estimates for libsecp256k1-grade implementations:
 
-| Curve | Reduction | GLV | Estimated cost vs secp256k1 (absolute) | Per signature byte |
+| Curve | Reduction | GLV | Cost vs secp256k1 (absolute) | Per signature byte |
 |---|---|---|---|---|
 | secp256k1 | pseudo-Mersenne | yes | 1× | 1× |
-| bk511 | pseudo-Mersenne | yes | ~3.5–4.5× | ~1.8–2.2× |
-| P-521 | Mersenne 2<sup>521</sup>−1 | no | ~5–7× | ~2.5–3.5× |
-| brainpoolP512t1 | random prime | no | ~12–18× | ~6–9× |
+| bk511 | pseudo-Mersenne | yes | 3.47–4.09× (measured, portable C) | ~1.7–2.0× |
+| P-521 | Mersenne 2<sup>521</sup>−1 | no | 5.22× (best known benchmark) | ~2.5× |
+| brainpoolP512t1 | random prime | no | ~12–18× (estimated) | ~6–9× |
 
 The ranking is structural:
 - A Koblitz-style curve keeps both fast reduction and the GLV endomorphism. GLV halves the scalar length and saves roughly 1.3–1.5× in doublings.
@@ -232,10 +232,10 @@ Known limitations:
 - **The other four sextic twists are not fully factored, and several have orders with small factors.** This is unavoidable for *j* = 0: a twist whose *b'* is a square has order divisible by 3, and one whose *b'* is a cube has even order. secp256k1 has the same property. Hence the point-validation requirement in Encodings.
 - **SafeCurves criteria that secp256k1 also fails remain failed.**
   - There is no Montgomery or Edwards form, so no Montgomery ladder and no complete Edwards formulas. Complete Renes–Costello–Batina formulas for *a* = 0 exist (constant 3*b*).
-  - There is no Elligator-style indistinguishability.
+  - There is no SafeCurves Elligator 2 indistinguishability (cofactor 1 leaves no point of order 2, as on secp256k1); ElligatorSwift ([ePrint 2022/759](https://eprint.iacr.org/2022/759)) still applies, just as on secp256k1.
   - Both curves also fail the SafeCurves CM-discriminant criterion, which requires |*D*| > 2<sup>100</sup> ([SafeCurves: CM field discriminants](https://safecurves.cr.yp.to/disc.html)). Their CM discriminant is *D* = −3, so |*D*| = 3, as for secp256k1.
 - **The hedge is correlated with secp256k1 on *j* = 0.** Both curves share *j* = 0 and CM discriminant −3 with secp256k1, including the order-6 automorphism behind GLV. Any attack specific to *j* = 0 curves would apply to secp256k1 and to these curves alike, so they do not hedge against that class of attack. Some regulators treat *j* = 0 curves with suspicion for this kind of reason; see Koshelev and Sansò, [Endomorphisms for Faster Cryptography on Elliptic Curves of Moderate CM Discriminants](https://eprint.iacr.org/2024/1985).
-- **Limb headroom.** A single spare bit leaves saturated 64-bit-limb implementations almost no room for lazy additions. Unsaturated limbs (8×52 = 416 bits for bk383, 10×52 = 520 bits for bk511) give more headroom than secp256k1's 5×52 layout.
+- **Limb headroom.** A single spare bit leaves saturated 64-bit-limb implementations almost no room for lazy additions. Unsaturated limbs (such as 7×55 = 385 bits for bk383 and 9×57 = 513 bits for bk511 in libbkcurves, or 8×52 / 10×52 for wider headroom) avoid this, much like secp256k1's 5×52 layout.
 - **Key derivation must be full-width.** A secret key derived from a 256-bit seed or BIP32 scalar and padded into the group lies in a known interval of size 2<sup>256</sup>, where generic discrete logarithms cost about 2<sup>128</sup>. That would forfeit what the larger curves add. Hierarchical derivation for these curves needs its own full-width, curve-separated rules for chain codes, public derivation and fingerprints. Descriptors, PSBT and hardware signers, which assume 32-byte scalars, need the same. That work is outside this BIP.
 - **Quantum attacks.** Neither curve resists a quantum computer large enough to run Shor's algorithm at these sizes.
 
@@ -401,7 +401,7 @@ The independent search reproduces the rule's first hit at every size from 376 to
 - the cube-root and GLV relations;
 - the single spare bit.
 
-libbkcurves, a port of libsecp256k1 to both curves, is the C implementation that Bitcoin Core and rbitcoin use for bip-bk-tapscript; its benchmarks are in bip-bk-tapscript (Validation weight).
+[libbkcurves](https://github.com/rbitcoin-org/libbkcurves), a port of libsecp256k1 to both curves, is the C implementation that the reference Bitcoin Core fork and rbitcoin use for bip-bk-tapscript; its benchmarks are in bip-bk-tapscript (Validation weight).
 
 ## Acknowledgements
 

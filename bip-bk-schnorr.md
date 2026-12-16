@@ -11,7 +11,7 @@
 
 ## Abstract
 
-This document specifies Schnorr signatures over the bk383 and bk511 curves (see [bip-bk-curves](bip-bk-curves.md)). The design follows BIP340 closely, with four differences:
+This document specifies Schnorr signatures over the bk383 and bk511 curves (see [bip-bk-curves](bip-bk-curves.md)). The design follows BIP340 closely, with three differences:
 
 - **Full points with parity.** Public keys and nonce points are encoded as full points, with the *y* parity in each curve's spare top bit. There is no implicit-even-*y* convention.
 - **Full-width hashing to scalars.** The challenge and the nonce are full-width scalars: the first *L* bytes of two concatenated BIP340 tagged hashes, masked to bitlen(*n*) bits and reduced mod *n*. SHA-256 remains the only hash function.

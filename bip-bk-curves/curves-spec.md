@@ -107,4 +107,4 @@ twist_fac = 3 * 0x2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 | beta, lambda, GLV basis checked on G | yes | yes |
 | other four j = 0 twists fully factored | no (not standard; secp256k1 has the same gap; only relevant without point validation) | no |
 
-Not done: constant-time implementation, benchmarks, outside review.
+Done separately in [libbkcurves](https://github.com/rbitcoin-org/libbkcurves): constant-time C implementation (verified under Valgrind) and cross-platform benchmarks. Not yet done: formal outside cryptographic audit.
