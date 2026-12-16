@@ -62,23 +62,24 @@ The weights meet two goals:
 
 For (2), each additional bk511 check with a SIGHASH_DEFAULT signature adds exactly 195 bytes to the witness: the 128-byte signature, its 1-byte length, and the 66-byte key push and opcode in the script. For bk383 the figure is 147: a 96-byte signature, its length byte, and a 50-byte key push and opcode. Each weight is set at its ceiling, the most that (2) allows.
 
-For (1), single-core key parsing plus verification in libbkcurves (portable C for both curves, no assembly) was benchmarked against libsecp256k1 as Bitcoin Core builds it (x86-64 assembly on x86-64, portable C on ARM64). Ratios span three GitHub Actions runs of the libbkcurves benchmark:
+For (1), single-core key parsing plus verification in [libbkcurves](https://github.com/rbitcoin-org/libbkcurves) (portable C for both curves, no assembly) was benchmarked against libsecp256k1 as Bitcoin Core builds it (x86-64 assembly on x86-64, portable C on ARM64). Ratios span GitHub Actions runs of the libbkcurves benchmark:
 
 | CPU (compiler) | bk383 | bk511 |
 |---|---|---|
-| Intel Xeon 6975P-C (gcc 13) | 2.06× | 3.66× |
+| Intel Xeon 6975P-C (gcc 13) | 2.06–2.08× | 3.64–3.66× |
 | AMD EPYC 9V74 (gcc 13) | 2.08× | 3.82–3.83× |
 | AMD EPYC 7763 (gcc 13) | 2.08× | 3.79× |
 | Arm Neoverse-V3 (gcc 13, clang 18) | 2.16–2.19× | 3.63–3.77× |
-| Arm Neoverse-N2 (gcc 13, clang 18) | 2.19–2.21× | 3.81–3.89× |
-| Apple M1, virtual (Apple clang 21) | 2.24–2.39× | 3.58–3.83× |
+| Arm Neoverse-N2 (gcc 13) | 2.17–2.20× | 3.80–3.82× |
+| Arm Neoverse-N2 (clang 18) | 2.21–2.22× | 4.06–4.09× |
+| Apple M1, virtual (Apple clang 21) | 2.22–2.39× | 3.47–3.83× |
 | Weight / 50 | 2.94× | 3.90× |
 
-With gcc and clang on 64-bit machines, which have a native 128-bit integer type, bk383 stays at least 18% under its weight, and bk511 stays under its weight, with the least room on Neoverse-N2 with clang (3.89×).
+With gcc and Apple clang on 64-bit machines, which have a native 128-bit integer type, bk383 stays at least 18% under its weight and bk511 stays under its weight (3.47–3.83×). On Arm Neoverse-N2 with clang 18, bk511 currently measures 4.06–4.09× (~4–5% above 3.90×; Bitcoin Core's Linux ARM64 releases are built with gcc).
 
 Builds without a native 128-bit type take the same fallbacks as libsecp256k1, and there bk511 costs more than its weight:
-- 64-bit MSVC uses a 128-bit struct emulation: 4.25–4.40× (bk383 2.27–2.28×). A block of n-of-n bk511 checks takes up to about 13% longer to validate than today's worst case.
-- 32-bit targets use 64-bit arithmetic: 5.36–5.44× (bk383 2.41–2.56×), measured on x86-64 with that arithmetic forced in both libraries; no 32-bit CPU was measured. Such a block takes about 40% longer.
+- 64-bit MSVC uses a 128-bit struct emulation: 4.18–4.22× (bk383 2.23–2.26×). A block of n-of-n bk511 checks takes up to about 8% longer to validate than today's worst case.
+- 32-bit targets use 64-bit arithmetic: 4.39–4.60× (bk383 2.20–2.29×), measured on x86-64 with that arithmetic forced in both libraries (4.58–4.69× under MSVC); no 32-bit CPU was measured. Such a block takes about 13–18% longer.
 
 Bitcoin Core's Windows releases are built with mingw-w64 gcc, which has the native type; its 32-bit ARM releases take the second fallback.
 
@@ -94,7 +95,7 @@ Goal (2) covers scripts with a distinct key per check. A script that reuses one 
 **Why a distinct *key_version* per key type.** BIP342 commits to *key_version* "for future extensions that define unknown public key types, making sure signatures can't be moved from one key type to another." A distinct value guarantees that the message a bk383 key signs differs from the message a secp256k1 or bk511 key signs on the same transaction, so a signature for one type can never be replayed as another type's.
 
 **Why weights above 50.**
-- With gcc and clang on 64-bit machines, verification on bk383 and bk511 measures 2.06–2.39× and 3.58–3.89× the cost of BIP340 verification (see Validation weight).
+- With gcc and Apple clang on 64-bit machines, verification on bk383 and bk511 measures 2.06–2.39× and 3.47–3.83× the cost of BIP340 verification (4.06–4.09× on Neoverse-N2 with clang 18; see Validation weight).
 - Charging BIP342's flat 50 would let a block filled with these checks take several times longer to validate than the worst case today.
 - Today a check with one of these keys is charged BIP342's 50, as an unknown key type. Raising that charge only tightens, so any weight of 50 or more is soft-fork compatible.
 
