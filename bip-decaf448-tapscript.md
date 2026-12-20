@@ -18,10 +18,10 @@ decaf448 is the prime-order group built on Ed448-Goldilocks, with order about 2<
 
 ## Motivation
 
-Tapscript has one elliptic-curve key type, secp256k1, at about 2<sup>128</sup>. Proposals add a 521-bit curve at about 2<sup>260</sup> ([bip-p521-tapscript](https://github.com/rbitcoin-org/bips/blob/p521-tapscript/bip-p521-tapscript.md), [bip-satp521d1-tapscript](bip-satp521d1-tapscript.md)), at five to seven times the verification cost of a BIP340 check. Decaf448 fills the step between them:
+Tapscript has one elliptic-curve key type, secp256k1, at about 2<sup>128</sup>. Proposals add a 521-bit curve at about 2<sup>260</sup> ([bip-p521-tapscript](https://github.com/rbitcoin-org/bips/blob/p521-tapscript/bip-p521-tapscript.md), [bip-satp521d1-tapscript](bip-satp521d1-tapscript.md)), at about five to six times the verification cost of a BIP340 check. Decaf448 fills the step between them:
 
 - **About 2<sup>223</sup> against generic attacks**, far above secp256k1, from a curve whose prime was chosen for speed and whose parameters have no unexplained constants. Ed448-Goldilocks passes the SafeCurves criteria, including twist security.
-- **Cheaper than a 521-bit curve.** Verification measures 4.5–5.0 times a BIP340 check, against 5.0–6.0 for P-521 and 5.9–7.3 for satp521d1 on the same machines. Signatures are 112 bytes against 132, keys 56 bytes against 66.
+- **Cheaper than a 521-bit curve.** Verification measures 4.2–5.0 times a BIP340 check, against 4.7–5.5 for satp521d1 and 4.9–6.0 for P-521 on the same machines. Signatures are 112 bytes against 132, keys 56 bytes against 66.
 - **A prime-order group with a canonical encoding.** decaf448 removes Ed448's cofactor of 4: every 56-byte string decodes to at most one group element, every element has exactly one encoding, and there is no small-subgroup or malleability case for a verifier to handle. That makes it fit bip-bk-schnorr's design, which assumes prime order.
 - **Standardization and deployed code.** Ed448 is in RFC 8032 and FIPS 186-5; decaf448 is RFC 9496. Its arithmetic is libdecaf's, which OpenSSL's curve448 code derives from.
 
@@ -76,7 +76,7 @@ This section extends bip-bk-tapscript's rules for signature opcodes to one more 
 
 bip-bk-tapscript sets each key type's weight to meet two goals: (1) worst-case block validation time must not rise beyond today's, so a check's weight must be at least 50 times its verification time relative to a BIP340 check; (2) an *n*-of-*n* script of one key type should never exhaust its input's budget.
 
-Each further Decaf448 check with a SIGHASH_DEFAULT signature adds 171 bytes to the witness: the 112-byte signature, its 1-byte length, and the 57-byte key push and the opcode in the script. Goal (2) therefore caps the weight at 171, or 3.42× a BIP340 check. Decaf448 measures 4.46–4.96×, so it cannot meet both goals. As in bip-satp521d1-tapscript, this document keeps goal (1): the weight, 248, is 50 times the highest measured ratio, rounded up. Scripts cover the difference with witness padding:
+Each further Decaf448 check with a SIGHASH_DEFAULT signature adds 171 bytes to the witness: the 112-byte signature, its 1-byte length, and the 57-byte key push and the opcode in the script. Goal (2) therefore caps the weight at 171, or 3.42× a BIP340 check. Decaf448 measures 4.23–4.96×, so it cannot meet both goals. As in bip-satp521d1-tapscript, this document keeps goal (1): the weight, 248, is 50 times the highest measured ratio, rounded up. Scripts cover the difference with witness padding:
 
 | Spend | Witness bytes counted | Budget (50 + witness) | Charged | Shortfall |
 |---|---|---|---|---|
@@ -88,10 +88,10 @@ Single-core key decoding plus verification, against libsecp256k1 BIP340 verifica
 
 | CPU (compiler) | Decaf448 | satp521d1 | P-521 (libsecp521r1) | Decaf448 parse + verify |
 |---|---|---|---|---|
-| Intel Xeon 6975P-C (gcc 13) | 4.46–4.52× | 5.93–5.97× | 5.00–5.06× | 131 µs |
-| AMD EPYC 9V74 (clang 18) | 4.90–4.93× | 7.26–7.27× | 5.98–5.99× | 222 µs |
-| Arm Neoverse-N2 (gcc 13) | 4.95–4.96× | 6.57× | 5.34–5.35× | 171 µs |
-| Arm Neoverse-N2 (clang 18) | 4.88–4.90× | 7.06–7.07× | 5.67–5.70× | 171 µs |
+| AMD EPYC 9V45 (gcc 13) | 4.23–4.63× | 4.65–4.96× | 4.87–5.24× | 111 µs |
+| AMD EPYC 9V74 (clang 18) | 4.91–4.93× | 5.53–5.54× | 5.98–6.04× | 172 µs |
+| Arm Neoverse-V3 (clang 18) | 4.61–4.62× | 5.02–5.04× | 5.73–5.75× | 144 µs |
+| Arm Neoverse-N2 (gcc 13) | 4.94–4.96× | 5.03× | 5.34× | 171 µs |
 | Weight / 50 | 4.96× | | | |
 
 libdecaf is the distribution's build, not compiled with the matrix compiler. A tuned build could lower the ratio; the weight assumes none.
