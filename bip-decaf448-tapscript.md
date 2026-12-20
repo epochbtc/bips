@@ -21,7 +21,7 @@ decaf448 is the prime-order group built on Ed448-Goldilocks, with order about 2<
 Tapscript has one elliptic-curve key type, secp256k1, at about 2<sup>128</sup>. Proposals add a 521-bit curve at about 2<sup>260</sup> ([bip-p521-tapscript](https://github.com/rbitcoin-org/bips/blob/p521-tapscript/bip-p521-tapscript.md), [bip-satp521d1-tapscript](bip-satp521d1-tapscript.md)), at five to seven times the verification cost of a BIP340 check. Decaf448 fills the step between them:
 
 - **About 2<sup>223</sup> against generic attacks**, far above secp256k1, from a curve whose prime was chosen for speed and whose parameters have no unexplained constants. Ed448-Goldilocks passes the SafeCurves criteria, including twist security.
-- **Roughly half the verification cost of a 521-bit curve.** Signatures are 112 bytes against 132, keys 56 bytes against 66.
+- **Cheaper than a 521-bit curve.** Verification measures 4.5–5.0 times a BIP340 check, against 5.0–6.0 for P-521 and 5.9–7.3 for satp521d1 on the same machines. Signatures are 112 bytes against 132, keys 56 bytes against 66.
 - **A prime-order group with a canonical encoding.** decaf448 removes Ed448's cofactor of 4: every 56-byte string decodes to at most one group element, every element has exactly one encoding, and there is no small-subgroup or malleability case for a verifier to handle. That makes it fit bip-bk-schnorr's design, which assumes prime order.
 - **Standardization and deployed code.** Ed448 is in RFC 8032 and FIPS 186-5; decaf448 is RFC 9496. Its arithmetic is libdecaf's, which OpenSSL's curve448 code derives from.
 
@@ -70,13 +70,31 @@ This section extends bip-bk-tapscript's rules for signature opcodes to one more 
 
 | Public key size | Key type | key_version | Signature sizes (without / with hash_type) | Validation weight per check |
 |---|---|---|---|---|
-| 56 bytes | Decaf448 | 0x06 | 112 / 113 | 171 (provisional) |
+| 56 bytes | Decaf448 | 0x06 | 112 / 113 | 248 |
 
 ### Validation weight
 
-Each further Decaf448 check with a SIGHASH_DEFAULT signature adds 171 bytes to the witness: the 112-byte signature, its 1-byte length, and the 57-byte key push and the opcode in the script. A weight of 171 is therefore the most that keeps every *n*-of-*n* of distinct Decaf448 keys within its budget without padding (bip-bk-tapscript's goal (1)), and it charges 3.42 times a BIP340 check.
+bip-bk-tapscript sets each key type's weight to meet two goals: (1) worst-case block validation time must not rise beyond today's, so a check's weight must be at least 50 times its verification time relative to a BIP340 check; (2) an *n*-of-*n* script of one key type should never exhaust its input's budget.
 
-The weight is provisional until Decaf448 verification is measured against BIP340 in the same harness as the other key types. The one estimate so far is indirect: in OpenSSL 3.5 on one x86-64 machine, Ed448 verification took about 0.45× the time of P-521 ECDSA verification, which suggests 3.0–3.5× BIP340. Following bip-satp521d1-tapscript, the final weight is max(171, ⌈50 × measured ratio⌉) on the slowest measured target. If the measured ratio exceeds 3.42, *n*-of-*n* scripts pad their witness, as satp521d1 scripts do; the weight is not capped below cost.
+Each further Decaf448 check with a SIGHASH_DEFAULT signature adds 171 bytes to the witness: the 112-byte signature, its 1-byte length, and the 57-byte key push and the opcode in the script. Goal (2) therefore caps the weight at 171, or 3.42× a BIP340 check. Decaf448 measures 4.46–4.96×, so it cannot meet both goals. As in bip-satp521d1-tapscript, this document keeps goal (1): the weight, 248, is 50 times the highest measured ratio, rounded up. Scripts cover the difference with witness padding:
+
+| Spend | Witness bytes counted | Budget (50 + witness) | Charged | Shortfall |
+|---|---|---|---|---|
+| P2MR, one leaf, `<pk> OP_CHECKSIG` | 175 | 225 | 248 | 23 |
+| P2TR script path, depth 0 | 207 | 257 | 248 | 0 |
+| each further check in an *n*-of-*n* | +171 | +171 | +248 | +77 |
+
+Single-core key decoding plus verification, against libsecp256k1 BIP340 verification as Bitcoin Core builds it (x86-64 assembly on x86-64, portable C on ARM64), in the same process, five runs each of the `cross-bench` workflow of [libsatp521d1](https://github.com/epochbtc/libsatp521d1) on GitHub-hosted runners. Decaf448 uses Ubuntu 24.04's libdecaf 1.0.2 (`libdecaf-dev`) for the group and libsecp256k1's `secp256k1_tagged_sha256` for hashing; it verifies 64 signatures from this document's reference before timing. The other columns are measured in the same job:
+
+| CPU (compiler) | Decaf448 | satp521d1 | P-521 (libsecp521r1) | Decaf448 parse + verify |
+|---|---|---|---|---|
+| Intel Xeon 6975P-C (gcc 13) | 4.46–4.52× | 5.93–5.97× | 5.00–5.06× | 131 µs |
+| AMD EPYC 9V74 (clang 18) | 4.90–4.93× | 7.26–7.27× | 5.98–5.99× | 222 µs |
+| Arm Neoverse-N2 (gcc 13) | 4.95–4.96× | 6.57× | 5.34–5.35× | 171 µs |
+| Arm Neoverse-N2 (clang 18) | 4.88–4.90× | 7.06–7.07× | 5.67–5.70× | 171 µs |
+| Weight / 50 | 4.96× | | | |
+
+libdecaf is the distribution's build, not compiled with the matrix compiler. A tuned build could lower the ratio; the weight assumes none.
 
 ## Rationale
 
