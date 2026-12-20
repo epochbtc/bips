@@ -28,7 +28,7 @@ satp521d1 is a hedge outside that class:
 - a prime-order quadratic twist, so twist rho is also about 2<sup>260.3</sup>;
 - the arithmetic of NIST P-521 (same field, same *a*), which has been deployed for two decades.
 
-NIST P-521 itself has been proposed for Bitcoin (Delving topic 3338). satp521d1 offers the same field, the same arithmetic and the same speed, but its parameters come from a one-line minimality rule instead of a SHA-1 seed. Its twist is prime: P-521's twist order has the small factors 5 and 7, and bip-bk-curves gives its twist rho as about 2<sup>230</sup>. *x* = 0 is not on satp521d1, while it is on P-521.
+NIST P-521 itself has been proposed for Bitcoin, most recently as [bip-p521-tapscript](https://github.com/rbitcoin-org/bips/blob/p521-tapscript/bip-p521-tapscript.md), which gives 66-byte tapscript keys to P-521. That document and this one take the same key length, so at most one of them can activate. satp521d1 offers the same field and the same arithmetic, so the same cost per curve operation, but its parameters come from a one-line minimality rule instead of a SHA-1 seed. Its twist is prime: P-521's twist order has the small factors 5 and 7, and bip-bk-curves gives its twist rho as about 2<sup>230</sup>. *x* = 0 is not on satp521d1, while it is on P-521.
 
 A spender who wants all three assumptions can write `<secp256k1> OP_CHECKSIGVERIFY <bk511> OP_CHECKSIGVERIFY <satp521d1> OP_CHECKSIG`. Such a spend stays secure unless every one of the three curves is broken.
 
@@ -88,7 +88,7 @@ This section extends bip-bk-tapscript's rules for signature opcodes to one more 
 
 | Public key size | Key type | key_version | Signature sizes (without / with hash_type) | Validation weight per check |
 |---|---|---|---|---|
-| 66 bytes | satp521d1 | 0x03 | 132 / 133 | 355 |
+| 66 bytes | satp521d1 | 0x05 | 132 / 133 | 355 |
 
 Step 2.4 of bip-bk-tapscript's procedure verifies *sig'* over *msg* under *pk* with the satp521d1 verification algorithm above.
 
@@ -122,6 +122,8 @@ Single-core key parsing plus verification in [libsatp521d1](https://github.com/e
 
 The ratios should be re-measured on bip-bk-tapscript's full set of CPUs and compilers, and on builds without a native 128-bit type, before this document leaves Draft. Assembly for the 521-bit field would lower the ratio. It is not assumed here.
 
+These ratios are higher than bip-p521-tapscript's for libsecp521r1 (4.65–5.95×), measured on other runners. The two curves share the field and *a*, so a point operation costs the same on either; the difference is between the two libraries, and both should be measured in one harness on the same machines.
+
 ## Rationale
 
 **Why charge the full cost and require padding.** The alternative, a weight of 201, would let a block filled with satp521d1 checks take 55–76% longer to validate than today's worst case. bip-bk-tapscript treats an 8% excess on uncommon build targets as a cost worth stating; a default-build excess of that size is not acceptable. Padding moves the cost to the spender who chose the expensive key, in bytes that the fee market already prices.
@@ -139,19 +141,18 @@ A later soft fork that defines annex-based padding (anticipated by BIP342) would
 
 What P-521 offers that satp521d1 does not is existing hardware support. Secure elements and HSMs that implement P-521 with fixed parameters cannot sign for satp521d1. Those that accept explicit curve parameters, or a generic prime-field engine, can.
 
-**Why not Decaf448.** Decaf448 (RFC 9496), the prime-order group built on Ed448-Goldilocks, is the strongest alternative outside the *j* = 0 family, and on several counts it is the better choice:
+**Decaf448 alongside.** Decaf448 (RFC 9496), the prime-order group built on Ed448-Goldilocks, is proposed for 56-byte keys in [bip-decaf448-tapscript](bip-decaf448-tapscript.md). On several counts it is the better choice:
 - 56-byte keys and 112-byte signatures, 10 and 20 bytes smaller than satp521d1's;
 - verification about twice as fast. In OpenSSL 3.5 on one x86-64 machine, Ed448 verification took about 0.45× the time of P-521 ECDSA verification, which suggests about 3.0–3.5× a BIP340 check against satp521d1's 6.2–7.1×. Its witness ceiling under bip-bk-tapscript's goal (2) is 171, or 3.42×, so it would need little or no padding;
 - an Edwards curve with complete addition formulas, twist-secure, passing every SafeCurves criterion;
 - the curve is standardized (Ed448 in RFC 8032 and FIPS 186-5), with several independent implementations.
 
-satp521d1 is offered for what Decaf448 does not provide:
+satp521d1 provides what Decaf448 does not:
 - more margin: rho about 2<sup>260.3</sup> against about 2<sup>222.8</sup>, and about 2<sup>174</sup> against 2<sup>149</sup> per key under the non-uniform precomputation attack that bip-bk-schnorr considers;
-- the field, *a*, sizes and speed of NIST P-521, so it can replace P-521 where a proposal has already accepted P-521's cost, with parameters from a minimality rule and a prime twist;
-- SHA-256 as the only hash. Decaf448's hash-to-group and Ed448's signatures are specified with SHAKE256, which a Bitcoin scheme would have to replace or bring into consensus;
+- the field, *a* and sizes of NIST P-521, so it can take P-521's place where a proposal has already accepted a 521-bit curve's cost, with parameters from a minimality rule and a prime twist;
 - a short Weierstrass curve with cofactor 1, so bip-bk-schnorr, MuSig2-style and BIP32-style algebra apply unchanged, with no encoding layer over a cofactor-4 curve.
 
-The 0.45× figure compares two generic OpenSSL implementations on one machine. It is an estimate, not a measurement of Decaf448 against libsecp256k1.
+The 0.45× figure compares two generic OpenSSL implementations on one machine. It is an estimate, not a measurement of Decaf448 against libsecp256k1. The two documents are independent: either can activate without the other.
 
 **Why not a larger-margin 512-bit curve.** The bk curves have one spare bit in a 64-byte encoding by construction. A curve over 2<sup>521</sup> − 1 needs 66 bytes; 2 more bytes per key and 4 more per signature than bk511 buy the Mersenne field and 6 more bits of rho.
 
@@ -159,9 +160,9 @@ The 0.45× figure compares two generic OpenSSL implementations on one machine. I
 
 **Why SHA-256.** As in bip-bk-schnorr: one hash primitive in consensus. The scheme's collision security stays at Bitcoin's existing 2<sup>128</sup>. The curve raises the cost of discrete logarithms and key recovery.
 
-**Why key_version 0x03.** bip-bk-tapscript assigns 0x01 and 0x02. A distinct value makes the message a satp521d1 key signs differ from that of every other key type on the same transaction.
+**Why key_version 0x05.** bip-bk-tapscript assigns 0x01 and 0x02, bip-checkshrincs 0x03 and bip-p521-tapscript 0x04. A distinct value makes the message a satp521d1 key signs differ from that of every other key type on the same transaction, including a P-521 key of the same length.
 
-**Why 66-byte keys do not collide with other types.** No other key type defined or proposed for tapscript is 66 bytes. bip-checkshrincs keys are 48 bytes.
+**66-byte keys and bip-p521-tapscript.** bip-p521-tapscript also gives meaning to 66-byte keys, so the two documents are alternatives for one key length: at most one can activate in leaf version 0xc0. Giving satp521d1 a type byte (67-byte keys) would let both activate, at the cost of a second 521-bit curve in consensus with no gain in security. No other key type is 66 bytes: secp256k1 keys are 32, bk383 and SHRINCS keys 48, Decaf448 keys 56, and bk511 keys 64.
 
 ## Security
 
